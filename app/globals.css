@@ -369,6 +369,8 @@ svg.icon.small {
   right: 12px;
   z-index: 3;
   display: flex;
+  /* Chips keep their words on one line; when three don't fit (a driver's status, End shift, Emergency), the last moves down. */
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: flex-start;
   gap: 8px;
@@ -381,6 +383,7 @@ svg.icon.small {
 
 .chip {
   margin: 0;
+  white-space: nowrap;
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -1155,7 +1158,8 @@ button.chip {
   color: var(--ink-2);
 }
 
-.pick select {
+.pick select,
+.pick input {
   width: 100%;
   min-height: var(--tap);
   padding: 0;
@@ -1172,8 +1176,49 @@ button.chip {
   outline-offset: -3px;
 }
 
-.pick select:focus-visible {
+.pick select:focus-visible,
+.pick input:focus-visible {
   outline: none;
+}
+
+.pick input {
+  color: var(--ink);
+  cursor: text;
+}
+
+.pick input::placeholder {
+  color: var(--ink-2);
+  font-weight: 400;
+}
+
+/* The typed stop search's matches, in the row under the field so the sheet scrolls them, never the map. */
+.stop-options {
+  max-height: 264px;
+  margin: 4px 0 8px;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+  border-top: 1px solid var(--line);
+}
+
+.stop-options li {
+  display: flex;
+  align-items: center;
+  min-height: var(--tap);
+  padding: 4px 8px;
+  border-radius: 10px;
+  cursor: pointer;
+}
+
+.stop-options li.active,
+.stop-options li:hover {
+  background: var(--surface-2);
+}
+
+.stop-options-note {
+  margin: 4px 0 8px;
+  font-size: 0.875rem;
+  color: var(--ink-2);
 }
 
 .pick .route-marks {
@@ -1183,7 +1228,9 @@ button.chip {
 .swap {
   position: absolute;
   right: 10px;
-  top: 50%;
+  /* On the line between the two rows (each at least 64px), not halfway down: a match list opening under the pickup
+     would otherwise move the button while it is being tapped. */
+  top: 66px;
   display: grid;
   place-items: center;
   width: var(--tap);
@@ -1912,4 +1959,24 @@ button.pill {
 
 .emergency-card p {
   margin: 0;
+}
+
+/* The "alerts are off" question before a ride request: a centred card over a dimmed page. */
+.alert-dialog {
+  width: min(400px, calc(100% - 32px));
+  margin: auto;
+  padding: 24px 20px 16px;
+  border: 0;
+  border-radius: 20px;
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--float-shadow);
+}
+
+.alert-dialog::backdrop {
+  background: rgb(0 0 0 / 40%);
+}
+
+.alert-dialog .sub {
+  margin: 8px 0 20px;
 }

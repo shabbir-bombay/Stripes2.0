@@ -3,12 +3,15 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useState, type FormEvent, type ReactNode } from "react";
 import { api } from "@/components/api";
+import { AlertsPrompt } from "@/components/AlertsPrompt";
 import { Button, ButtonLink } from "@/components/Button";
 import type { MapPin } from "@/components/CampusMap";
 import { Icon } from "@/components/Icon";
 import { MapScreen } from "@/components/MapScreen";
+import { alertState, type AlertState } from "@/components/push";
 import { changeTime } from "@/components/serviceStatus";
 import { Stepper } from "@/components/Stepper";
+import { StopSearch } from "@/components/StopSearch";
 import type { CreateRideRequest, Ride, ServiceStatus, Stop } from "@/lib/types";
 
 /** One screen: pickup and drop-off as a route, riders, and Request ride. `?pickup=&dropoff=` fills it in ("Ride again"). */
@@ -20,6 +23,8 @@ export default function RequestRide() {
   const [request, setRequest] = useState<CreateRideRequest>({ pickupId: "", dropoffId: "", partySize: 1 });
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
+  // Set while asking about alerts, before the request goes out.
+  const [prompt, setPrompt] = useState<{ state: AlertState; key?: string }>();
 
   useEffect(() => {
     Promise.all([api<Stop[]>("/api/stops"), api<ServiceStatus>("/api/service-status"), api<Ride | null>("/api/rides/active")])
@@ -49,11 +54,23 @@ export default function RequestRide() {
     for (const stop of stops) pins.push({ id: stop.id, kind: "campus-stop", lat: stop.lat, lng: stop.lng, label: stop.name, showLabel: false });
   }
 
+  /** Every request first checks this device's alerts: if they aren't on, ask before sending (AlertsPrompt). */
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (request.pickupId === request.dropoffId) return setError("Pick a drop-off that isn't your pickup.");
     setBusy(true);
     setError(undefined);
+    const alerts = await alertState();
+    if (alerts.state === "off" || alerts.state === "blocked" || alerts.state === "install-first") {
+      setBusy(false);
+      return setPrompt(alerts);
+    }
+    await send();
+  }
+
+  async function send() {
+    setPrompt(undefined);
+    setBusy(true);
     try {
       await api<Ride>("/api/rides", "POST", request);
       router.push("/student/ride");
@@ -108,6 +125,14 @@ export default function RequestRide() {
       />
       {error && <p role="alert" className="form-error">{error}</p>}
       <Button type="submit" size="big" disabled={busy}>{busy ? "Requesting…" : "Request ride"}</Button>
+      {prompt && (
+        <AlertsPrompt
+          state={prompt.state}
+          serverKey={prompt.key}
+          onDone={send}
+          onBack={() => setPrompt(undefined)}
+        />
+      )}
       <p className="small center-text">You can cancel any time before pickup.</p>
     </form>,
   );
@@ -128,31 +153,9 @@ function StopRow({ label, mark, value, stops, onChange }: {
       </span>
       <div>
         <label htmlFor={id}>{label}</label>
-        <select id={id} value={value} onChange={(e) => onChange(e.target.value)} required>
-          <option value="">Choose a stop</option>
-          {byBuilding(stops).map(([building, doors]) => (
-            <optgroup key={building} label={building}>
-              {doors.map((stop) => (
-                // The full name, so the closed picker still says which building.
-                <option key={stop.id} value={stop.id}>
-                  {stop.name}
-                </option>
-              ))}
-            </optgroup>
-          ))}
-        </select>
+        <StopSearch id={id} value={value} stops={stops} onChange={onChange} />
       </div>
     </div>
   );
 }
 
-/** Stops are named "Building · Door"; parking lots have no building. Groups keep the server's order (by name). */
-function byBuilding(stops: Stop[]): [string, Stop[]][] {
-  const groups = new Map<string, Stop[]>();
-  for (const stop of stops) {
-    const split = stop.name.indexOf(" · ");
-    const building = split > 0 ? stop.name.slice(0, split) : stop.name.startsWith("Parking") ? "Parking" : "Other";
-    groups.set(building, [...(groups.get(building) ?? []), stop]);
-  }
-  return [...groups];
-}
