@@ -130,13 +130,29 @@ function StopRow({ label, mark, value, stops, onChange }: {
         <label htmlFor={id}>{label}</label>
         <select id={id} value={value} onChange={(e) => onChange(e.target.value)} required>
           <option value="">Choose a stop</option>
-          {stops.map((stop) => (
-            <option key={stop.id} value={stop.id}>
-              {stop.name}
-            </option>
+          {byBuilding(stops).map(([building, doors]) => (
+            <optgroup key={building} label={building}>
+              {doors.map((stop) => (
+                // The full name, so the closed picker still says which building.
+                <option key={stop.id} value={stop.id}>
+                  {stop.name}
+                </option>
+              ))}
+            </optgroup>
           ))}
         </select>
       </div>
     </div>
   );
+}
+
+/** Stops are named "Building · Door"; parking lots have no building. Groups keep the server's order (by name). */
+function byBuilding(stops: Stop[]): [string, Stop[]][] {
+  const groups = new Map<string, Stop[]>();
+  for (const stop of stops) {
+    const split = stop.name.indexOf(" · ");
+    const building = split > 0 ? stop.name.slice(0, split) : stop.name.startsWith("Parking") ? "Parking" : "Other";
+    groups.set(building, [...(groups.get(building) ?? []), stop]);
+  }
+  return [...groups];
 }

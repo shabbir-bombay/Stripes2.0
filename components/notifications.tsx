@@ -23,7 +23,7 @@ const InboxContext = createContext<Inbox>({ unread: 0, markRead: async () => {} 
 
 export const useInbox = () => useContext(InboxContext);
 
-/** One poll for the whole page, shared by the menu's count, the banner and the list. Admins get no notifications, so they don't poll. */
+/** One poll for the whole page, shared by the menu's count, the banner and the list. Admins poll too, for driver emergencies. */
 export function InboxProvider({ enabled, children }: { enabled: boolean; children: ReactNode }) {
   const { data, error, refresh } = usePolling<Notification[]>(enabled ? "/api/notifications" : null, 10_000);
   // Marked read here but not yet in a poll, so nothing flickers back as unread in between.
@@ -82,12 +82,12 @@ export function NotificationBanner({ listHref }: { listHref: string }) {
 
 const EMPTY = {
   student: "You'll get one when a driver has your ride, when your cart arrives, or if your ride is canceled.",
-  driver: "You'll get one when an admin assigns you a ride or a ride you hold is canceled.",
+  driver: "You'll get one for each new ride request, when an admin assigns you a ride, when a ride you hold is canceled, or when another driver sends an emergency alert.",
 };
 
 const PUSH_OFF = {
   student: "Get these on your lock screen",
-  driver: "Hear about assigned and canceled rides even when the screen is off",
+  driver: "Hear about new ride requests, assigned or canceled rides and emergencies even when the screen is off",
 };
 
 /** The full list, for `/student/notifications` and `/driver/notifications`. Tapping an unread notice marks it read. */

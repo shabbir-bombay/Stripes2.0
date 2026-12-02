@@ -1877,3 +1877,39 @@ button.pill {
     scroll-behavior: auto !important;
   }
 }
+
+/* Emergency: the driver's chip, the sent notice, the Call 911 row in its confirm, and the admin's alert cards. */
+.chip.emergency {
+  color: var(--danger);
+}
+
+.chip.emergency-sent {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.action-group a.sheet-link {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 58px;
+  border-top: 1px solid var(--line);
+  color: var(--ink);
+  font-size: 1.1875rem;
+  text-decoration: none;
+}
+
+.emergency-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: var(--space);
+  border: 2px solid var(--danger);
+  border-radius: var(--radius);
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.emergency-card p {
+  margin: 0;
+}

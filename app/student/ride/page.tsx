@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { api } from "@/components/api";
 import { Button, ButtonLink } from "@/components/Button";
 import type { MapPin } from "@/components/CampusMap";
@@ -86,6 +86,8 @@ function ActiveRide({ ride, error, onCanceled }: { ride: Ride; error?: string; o
   const { data: position } = usePolling<Position | null>(tracking ? `/api/rides/${ride.id}/driver-position` : null);
   const cart = ride.driver?.cartNumber;
 
+  const etaWas = useEtaNote(ride.id, ride.eta);
+
   const pins = stopPin(ride, "pickup");
   if (ride.status === "in_progress") pins.push(...stopPin(ride, "dropoff"));
   // One cart only, so its pin carries no number.
@@ -94,7 +96,7 @@ function ActiveRide({ ride, error, onCanceled }: { ride: Ride; error?: string; o
   return (
     <MapScreen pins={pins} label={`Map of your pickup at ${ride.pickup.name}${tracking ? " and your cart" : ""}`}>
       <p role="status" className="sr-only">{announcement(ride)}</p>
-      <Status ride={ride} />
+      <Status ride={ride} etaWas={etaWas} />
       <RideSteps status={ride.status} />
       {ride.driver && (ride.status === "assigned" || ride.status === "en_route") && (
         <div className="plate-row">
@@ -128,8 +130,51 @@ function ActiveRide({ ride, error, onCanceled }: { ride: Ride; error?: string; o
   );
 }
 
+type EtaRange = { min: number; max: number };
+
+/** A change of this many minutes (midpoint to midpoint) is worth telling the student about. */
+const ETA_CHANGE_MINUTES = 2;
+/** How long the "was" note stays up if nothing else changes. */
+const ETA_NOTE_MS = 60_000;
+
+/**
+ * Remembers the last arrival estimate for this ride. Returns the range the estimate moved from
+ * when it changed by ETA_CHANGE_MINUTES or more, until the next such change or ETA_NOTE_MS.
+ * The first estimate for a ride (or after none) is not a change.
+ */
+function useEtaNote(rideId: string, eta: Ride["eta"]): EtaRange | undefined {
+  const min = eta?.minMinutes;
+  const max = eta?.maxMinutes;
+  const seen = useRef<{ rideId: string; range: EtaRange } | undefined>(undefined);
+  const [was, setWas] = useState<EtaRange>();
+
+  useEffect(() => {
+    const prev = seen.current;
+    if (min === undefined || max === undefined) {
+      seen.current = undefined;
+      setWas(undefined);
+      return;
+    }
+    seen.current = { rideId, range: { min, max } };
+    if (prev?.rideId !== rideId) {
+      setWas(undefined);
+      return;
+    }
+    const moved = Math.abs((min + max) / 2 - (prev.range.min + prev.range.max) / 2);
+    if (moved >= ETA_CHANGE_MINUTES) setWas(prev.range);
+  }, [rideId, min, max]);
+
+  useEffect(() => {
+    if (!was) return;
+    const timer = setTimeout(() => setWas(undefined), ETA_NOTE_MS);
+    return () => clearTimeout(timer);
+  }, [was]);
+
+  return was;
+}
+
 /** The top of the sheet: what's happening now, in the words a student looks for. */
-function Status({ ride }: { ride: Ride }) {
+function Status({ ride, etaWas }: { ride: Ride; etaWas?: EtaRange }) {
   const cart = ride.driver?.cartNumber;
   switch (ride.status) {
     case "requested":
@@ -150,10 +195,15 @@ function Status({ ride }: { ride: Ride }) {
       const who = cart ? `Cart ${cart}` : ride.driver?.callSign ?? "Your cart";
       const text = ride.status === "en_route" ? `${who} is on the way to ${ride.pickup.name}` : `${ride.driver?.callSign ?? "A driver"} has your ride. Wait at ${ride.pickup.name}.`;
       return ride.eta ? (
-        <h1 className="eta-title">
-          <span className="big-num num">{ride.eta.minMinutes}–{ride.eta.maxMinutes} min</span>
-          <span className="sub strong">{text}</span>
-        </h1>
+        <>
+          <h1 className="eta-title">
+            <span className="big-num num">{ride.eta.minMinutes}–{ride.eta.maxMinutes} min</span>
+            <span className="sub strong">{text}</span>
+          </h1>
+          <p role="status" className="small">
+            {etaWas && `Estimate updated: was ${etaWas.min}–${etaWas.max} min.`}
+          </p>
+        </>
       ) : (
         <>
           <h1 className="sheet-title">{ride.status === "en_route" ? "Your cart is on the way" : "A driver has your ride"}</h1>

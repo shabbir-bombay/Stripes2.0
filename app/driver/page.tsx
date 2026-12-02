@@ -4,6 +4,7 @@ import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { ActionSheet } from "@/components/ActionSheet";
 import { api } from "@/components/api";
 import { Button } from "@/components/Button";
+import { EmergencyButton } from "@/components/EmergencyButton";
 import type { MapPin } from "@/components/CampusMap";
 import { Field, SelectField } from "@/components/Field";
 import { Icon } from "@/components/Icon";
@@ -14,6 +15,7 @@ import { SignOutButton } from "@/components/SignOutButton";
 import { useLocationSharing } from "@/components/useLocationSharing";
 import { usePolling } from "@/components/usePolling";
 import { distanceMeters } from "@/lib/server/position";
+import { NO_SHOW_WAIT_SECONDS } from "@/lib/server/ride-status";
 import type { Cart, DriverQueue, PenaltyPointRequest, RideStatus, Shift, StaffRide, Stop } from "@/lib/types";
 
 type Reload = () => Promise<void>;
@@ -218,6 +220,7 @@ function OnShift({ shift, queue, error, reload, offer, onNoShow }: {
               {ending ? "Ending…" : "End shift"}
             </button>
           )}
+          <EmergencyButton />
         </>
       }
     >
@@ -277,6 +280,7 @@ function HeldOffShift({ rides, reload, offer, onNoShow }: { rides: StaffRide[]; 
     <main className="page stack">
       <h1 className="page-title">Finish your rides</h1>
       <p className="sub">Your shift has ended, but you still hold these rides.</p>
+      <div><EmergencyButton /></div>
       {offer}
       {rides.map((ride) => (
         <div key={ride.id} className="request-card">
@@ -344,7 +348,19 @@ function useWaitClock(iso: string | null) {
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
 }
 
-const CANCELABLE: RideStatus[] = ["assigned", "en_route", "arrived"];
+/** Seconds left before a no-show may be recorded, ticking; 0 when the wait is over or the ride has not arrived. */
+function useNoShowLeft(arrivedAt: string | null) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!arrivedAt) return;
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [arrivedAt]);
+  if (!arrivedAt) return 0;
+  return Math.max(0, NO_SHOW_WAIT_SECONDS - Math.floor((now - Date.parse(arrivedAt)) / 1000));
+}
+
+const RELEASABLE: RideStatus[] = ["assigned", "en_route", "arrived"];
 
 /**
  * A ride the driver holds: the task in large type, one main button for the usual next step,
@@ -358,12 +374,13 @@ function TaskCard({ ride, position, reload, onNoShow, onCompleted, main = false 
   onCompleted: () => void;
   main?: boolean;
 }) {
-  const [confirm, setConfirm] = useState<"no-show" | "cancel" | "penalty">();
+  const [confirm, setConfirm] = useState<"no-show" | "release" | "penalty">();
   const [menu, setMenu] = useState(false);
-  const [reason, setReason] = useState("");
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
   const waited = useWaitClock(ride.status === "arrived" ? ride.arrivedAt : null);
+  // Seconds until a no-show may be recorded; the server enforces the same wait.
+  const noShowLeft = useNoShowLeft(ride.status === "arrived" ? ride.arrivedAt : null);
 
   async function act(action: string, body?: object) {
     setBusy(true);
@@ -408,22 +425,16 @@ function TaskCard({ ride, position, reload, onNoShow, onCompleted, main = false 
         </div>
       </div>
     );
-  } else if (confirm === "cancel") {
+  } else if (confirm === "release") {
     actions = (
-      <form
-        className="stack"
-        onSubmit={(event) => {
-          event.preventDefault();
-          act("cancel", { reason });
-        }}
-      >
-        {/* Opened from the "…" menu, whose button is gone now: focus lands here, not at the top of the page. */}
-        <Field label="Why cancel?" value={reason} onChange={(e) => setReason(e.target.value)} maxLength={200} error={error} required autoFocus />
+      <div className="stack">
+        <p className="strong">Give this ride back? It goes back to the waiting list for another driver.</p>
+        {error && <p role="alert" className="form-error">{error}</p>}
         <div className="row-buttons">
-          <Button type="button" variant="tonal" onClick={() => setConfirm(undefined)} disabled={busy}>Back</Button>
-          <Button type="submit" variant="danger" disabled={busy}>{busy ? "Canceling…" : "Cancel ride"}</Button>
+          <Button variant="tonal" onClick={() => setConfirm(undefined)} disabled={busy}>Back</Button>
+          <Button variant="danger" onClick={() => act("release")} disabled={busy}>{busy ? "Giving back…" : "Give it back"}</Button>
         </div>
-      </form>
+      </div>
     );
   } else {
     const size = main ? "big" : undefined;
@@ -449,7 +460,9 @@ function TaskCard({ ride, position, reload, onNoShow, onCompleted, main = false 
           <>
             <Button size={size} onClick={() => act("start")} disabled={busy}>Start ride</Button>
             <div className="row-buttons">
-              <Button variant="tonal" onClick={() => setConfirm("no-show")} disabled={busy}>Rider didn&apos;t show</Button>
+              <Button variant="tonal" onClick={() => setConfirm("no-show")} disabled={busy || noShowLeft > 0}>
+                Rider didn&apos;t show{noShowLeft > 0 && ` (${Math.floor(noShowLeft / 60)}:${String(noShowLeft % 60).padStart(2, "0")})`}
+              </Button>
               {more}
             </div>
           </>
@@ -496,7 +509,7 @@ function TaskCard({ ride, position, reload, onNoShow, onCompleted, main = false 
         onClose={() => setMenu(false)}
         actions={[
           { label: "Request penalty point", onSelect: () => setConfirm("penalty") },
-          ...(CANCELABLE.includes(ride.status) ? [{ label: "Cancel ride", destructive: true, onSelect: () => setConfirm("cancel") }] : []),
+          ...(RELEASABLE.includes(ride.status) ? [{ label: "Give ride back", onSelect: () => setConfirm("release") }] : []),
         ]}
       />
     </>

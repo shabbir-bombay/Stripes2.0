@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import type { Role } from "@/lib/types";
 import { sessionUser } from "@/lib/server/auth";
 import { MeProvider } from "./me";
+import { EmergencyAlerts } from "./EmergencyAlerts";
 import { InboxProvider, NotificationBanner } from "./notifications";
 import { RoleNav } from "./RoleNav";
 import { SignOutButton } from "./SignOutButton";
@@ -18,15 +19,16 @@ export async function RoleLayout({ role, children }: { role: Role; children: Rea
   if (!user || user.suspended || user.role !== role) redirect("/sign-in");
 
   if (role === "admin") {
-    // Nothing writes a notification for an admin, so they have no inbox.
+    // Admins hear about driver emergencies only: other notices aren't shown to them.
     return (
-      <InboxProvider enabled={false}>
+      <InboxProvider enabled>
         <header className="app-header">
           <span className="app-header-brand">STRIPES</span>
           <span className="app-header-name">{user.name}</span>
           <SignOutButton />
         </header>
         <RoleNav role={role} />
+        <EmergencyAlerts />
         {children}
       </InboxProvider>
     );
