@@ -1,3 +1,5 @@
+import { alertDriversOfRequest } from "./alert-writes";
+import { waitingAgainNotice } from "./alerts";
 import { fail } from "./auth";
 import { db } from "./db";
 import type { Ride } from "./generated/prisma/client";
@@ -17,7 +19,7 @@ import { isUuid } from "./rides";
  */
 export async function transition(rideId: string, move: MoveRequest & { userId: string }): Promise<Ride | Response> {
   const ride = isUuid(rideId)
-    ? await db.ride.findUnique({ where: { id: rideId }, include: { pickup: { select: { name: true } } } })
+    ? await db.ride.findUnique({ where: { id: rideId }, include: { pickup: { select: { name: true } }, dropoff: { select: { name: true } } } })
     : null;
   if (!ride || !mayTouch(ride, move)) return fail(404, "No such ride.");
 
@@ -30,7 +32,7 @@ export async function transition(rideId: string, move: MoveRequest & { userId: s
       : null;
   const cartNumber = driver?.cart?.number ?? null;
 
-  const plan = planMove(ride.status, { ...move, cartNumber });
+  const plan = planMove(ride.status, { ...move, cartNumber, arrivedAt: ride.arrivedAt });
   if (!plan.ok) return fail(plan.status, plan.error);
 
   const notices = rideNotices(
@@ -51,6 +53,11 @@ export async function transition(rideId: string, move: MoveRequest & { userId: s
     });
     if (count === 0) return fail(409, "This ride has changed. Refresh and try again.");
     if (notices.length > 0) await tx.notification.createMany({ data: notices.map((notice) => ({ ...notice, rideId: ride.id })) });
+    // Back in the queue: drivers on shift hear about it, except the one who just let it go.
+    if (move.to === "requested") {
+      const text = waitingAgainNotice(ride.pickup.name, ride.dropoff.name, ride.partySize);
+      await alertDriversOfRequest(tx, { id: ride.id, text }, ride.driverId);
+    }
     return tx.ride.findUniqueOrThrow({ where: { id: ride.id } });
   });
 }

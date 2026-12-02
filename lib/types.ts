@@ -285,7 +285,14 @@ export interface PenaltyPointRequest {
 
 // ---------- Notifications ----------
 
-export type NotificationType = "ride_assigned" | "driver_arrived" | "ride_canceled" | "penalty_point";
+export type NotificationType =
+  | "ride_assigned"
+  | "driver_arrived"
+  | "ride_canceled"
+  | "penalty_point"
+  | "ride_requested"
+  | "emergency"
+  | "ride_returned";
 
 export interface Notification {
   id: string;

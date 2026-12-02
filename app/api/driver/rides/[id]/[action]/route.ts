@@ -4,7 +4,7 @@ import { DRIVER_ACTIONS } from "@/lib/server/ride-status";
 import { isUuid, staffRide } from "@/lib/server/rides";
 import { transition } from "@/lib/server/transition";
 
-/** claim, en-route, arrived, start, complete, no-show and cancel: one move each, through transition(). */
+/** claim, en-route, arrived, start, complete, no-show and release: one move each, through transition(). */
 export async function POST(request: Request, ctx: RouteContext<"/api/driver/rides/[id]/[action]">) {
   const user = await requireUser("driver");
   if (user instanceof Response) return user;

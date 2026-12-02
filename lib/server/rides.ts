@@ -1,6 +1,7 @@
 import type { Ride as RideJson, StaffRide } from "../types";
 import { db } from "./db";
 import { Prisma } from "./generated/prisma/client";
+import { campusMeters } from "./campus-eta";
 import { etaToPickup, storedPosition } from "./position";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -44,7 +45,7 @@ export function toRide(row: RideRow, queuePosition: number | null = null): RideJ
     // The cart stored when the driver got the ride. Rides that ended before carts were stored have none ("").
     driver: row.driver && { callSign: row.driver.callSign, cartNumber: row.cartNumber ?? "" },
     queuePosition: row.status === "requested" ? queuePosition : null,
-    eta: etaToPickup(row.status, row.driver && storedPosition(row.driver), row.pickup),
+    eta: etaToPickup(row.status, row.driver && storedPosition(row.driver), row.pickup, new Date(), campusMeters),
     rating: row.feedback?.rating ?? null,
   };
 }

@@ -37,10 +37,14 @@ test("a student's own cancel tells the driver holding the ride, not the student"
   assert.deepEqual(rideNotices(waiting, { to: "canceled", by: "student", reason: "Canceled by student" }), []);
 });
 
-test("a driver's cancel tells the student, with the reason", () => {
-  assert.deepEqual(rideNotices(held, { to: "canceled", by: "driver", reason: "Flat tire" }), [
-    { userId: "s1", type: "ride_canceled", text: "Your ride from Burns Tower was canceled: Flat tire" },
+test("a driver giving a ride back tells the student they are back in line", () => {
+  assert.deepEqual(rideNotices(held, { to: "requested", by: "driver" }), [
+    { userId: "s1", type: "ride_returned", text: "Your driver had to hand back your ride from Burns Tower. You're back in line." },
   ]);
+});
+
+test("an admin unassign tells nobody", () => {
+  assert.deepEqual(rideNotices(held, { to: "requested", by: "admin" }), []);
 });
 
 test("an admin's cancel tells the student and any driver holding the ride", () => {
@@ -52,7 +56,7 @@ test("an admin's cancel tells the student and any driver holding the ride", () =
 });
 
 test("other moves tell nobody", () => {
-  for (const to of ["requested", "en_route", "in_progress", "completed", "no_show"]) {
+  for (const to of ["en_route", "in_progress", "completed", "no_show"]) {
     assert.deepEqual(rideNotices(held, { to, by: "driver" }), [], to);
   }
 });

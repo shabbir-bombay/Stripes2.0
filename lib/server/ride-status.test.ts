@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { RideStatus } from "../types.ts";
-import { ADMIN_ACTIONS, canMove, DRIVER_ACTIONS, MOVES, planAssign, planMove, STUDENT_CANCEL_REASON, type Actor } from "./ride-status.ts";
+import { ADMIN_ACTIONS, canMove, DRIVER_ACTIONS, MOVES, NO_SHOW_WAIT_SECONDS, planAssign, planMove, STUDENT_CANCEL_REASON, type Actor } from "./ride-status.ts";
 
 const STATUSES: RideStatus[] = ["requested", "assigned", "en_route", "arrived", "in_progress", "completed", "canceled", "no_show"];
 const ACTORS: Actor[] = ["student", "driver", "admin"];
@@ -17,12 +17,12 @@ const ALLOWED = new Set([
   "arrived > in_progress: driver",
   "in_progress > completed: driver",
   "arrived > no_show: driver",
-  ...["assigned", "en_route", "arrived"].map((from) => `${from} > requested: admin`),
-  ...["requested", "assigned", "en_route", "arrived"].flatMap((from) => ACTORS.map((by) => `${from} > canceled: ${by}`)),
+  ...["assigned", "en_route", "arrived"].flatMap((from) => ["driver", "admin"].map((by) => `${from} > requested: ${by}`)),
+  ...["requested", "assigned", "en_route", "arrived"].flatMap((from) => ["student", "admin"].map((by) => `${from} > canceled: ${by}`)),
 ]);
 
 // Enough for any allowed move to succeed.
-const extras = { driverId: "driver-1", reason: "Cart broke down", now };
+const extras = { driverId: "driver-1", reason: "Cart broke down", now, arrivedAt: new Date(now.getTime() - 600_000) };
 
 test("every move in the status table is allowed, and nothing else", () => {
   for (const from of STATUSES)
@@ -40,8 +40,10 @@ test("a move the actor may never make is 403; a move from the wrong status is 40
     status: 403,
     error: "You can't make this change to a ride.",
   });
-  const unassign = planMove("arrived", { to: "requested", by: "driver" });
+  const unassign = planMove("arrived", { to: "requested", by: "student" });
   assert.equal(!unassign.ok && unassign.status, 403);
+  const driverCancel = planMove("assigned", { to: "canceled", by: "driver", reason: "Flat tire" });
+  assert.equal(!driverCancel.ok && driverCancel.status, 403);
   const late = planMove("in_progress", { to: "canceled", by: "student" });
   assert.equal(!late.ok && late.status, 409);
   assert.equal(!late.ok && late.error, "This ride is already under way.");
@@ -67,6 +69,13 @@ test("assigning sets the driver and the time, and needs a driver", () => {
   assert.equal(!plan.ok && plan.status, 400);
 });
 
+test("giving a ride back clears the driver the same way an unassign does", () => {
+  assert.deepEqual(planMove("en_route", { to: "requested", by: "driver", now }), {
+    ok: true,
+    patch: { driverId: null, cartNumber: null, assignedAt: null, arrivedAt: null },
+  });
+});
+
 test("unassigning clears the driver and the times that came with it", () => {
   assert.deepEqual(planMove("arrived", { to: "requested", by: "admin", now }), {
     ok: true,
@@ -78,8 +87,20 @@ test("each step records its time", () => {
   assert.deepEqual(planMove("en_route", { to: "arrived", by: "driver", now }), { ok: true, patch: { arrivedAt: now } });
   assert.deepEqual(planMove("arrived", { to: "in_progress", by: "driver", now }), { ok: true, patch: { startedAt: now } });
   assert.deepEqual(planMove("in_progress", { to: "completed", by: "driver", now }), { ok: true, patch: { endedAt: now } });
-  assert.deepEqual(planMove("arrived", { to: "no_show", by: "driver", now }), { ok: true, patch: { endedAt: now } });
+  assert.deepEqual(planMove("arrived", { to: "no_show", by: "driver", now, arrivedAt: new Date(now.getTime() - 180_000) }), { ok: true, patch: { endedAt: now } });
   assert.deepEqual(planMove("assigned", { to: "en_route", by: "driver", now }), { ok: true, patch: {} });
+});
+
+test("a no-show waits 3 minutes after arriving", () => {
+  const at = (secondsAgo: number) => new Date(now.getTime() - secondsAgo * 1000);
+  const early = planMove("arrived", { to: "no_show", by: "driver", now, arrivedAt: at(100) });
+  assert.deepEqual(early, { ok: false, status: 409, error: "Wait 3 minutes after arriving before marking a no-show (1:20 left)." });
+  const justBefore = planMove("arrived", { to: "no_show", by: "driver", now, arrivedAt: at(179) });
+  assert.equal(!justBefore.ok && justBefore.error, "Wait 3 minutes after arriving before marking a no-show (0:01 left).");
+  assert.equal(planMove("arrived", { to: "no_show", by: "driver", now, arrivedAt: at(NO_SHOW_WAIT_SECONDS) }).ok, true);
+  assert.equal(planMove("arrived", { to: "no_show", by: "driver", now, arrivedAt: at(500) }).ok, true);
+  const missing = planMove("arrived", { to: "no_show", by: "driver", now, arrivedAt: null });
+  assert.equal(!missing.ok && missing.status, 409);
 });
 
 test("a student may cancel without a reason; drivers and admins must give one", () => {
@@ -87,7 +108,7 @@ test("a student may cancel without a reason; drivers and admins must give one", 
     ok: true,
     patch: { endedAt: now, cancelReason: STUDENT_CANCEL_REASON },
   });
-  for (const by of ["driver", "admin"] as const) {
+  for (const by of ["admin"] as const) {
     for (const reason of [undefined, "", "   "]) {
       const plan = planMove("assigned", { to: "canceled", by, reason, now });
       assert.equal(!plan.ok && plan.status, 400, `${by} ${JSON.stringify(reason)}`);
@@ -106,7 +127,7 @@ test("a cancel reason is at most 200 characters", () => {
 });
 
 test("every driver action is a move the status table lets drivers make", () => {
-  assert.deepEqual(Object.keys(DRIVER_ACTIONS).sort(), ["arrived", "cancel", "claim", "complete", "en-route", "no-show", "start"]);
+  assert.deepEqual(Object.keys(DRIVER_ACTIONS).sort(), ["arrived", "claim", "complete", "en-route", "no-show", "release", "start"]);
   for (const [action, to] of Object.entries(DRIVER_ACTIONS)) assert.ok(MOVES[to].by.includes("driver"), action);
 });
 

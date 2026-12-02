@@ -58,6 +58,16 @@ export function rideNotices(ride: NoticeRide, move: NoticeMove): Notice[] {
     return notices;
   }
 
+  if (to === "requested" && by === "driver") {
+    return [
+      {
+        userId: ride.studentId,
+        type: "ride_returned",
+        text: `Your driver had to hand back your ride from ${ride.pickupName}. You're back in line.`,
+      },
+    ];
+  }
+
   return [];
 }
 

@@ -4,7 +4,7 @@ import { parseSubscription } from "@/lib/server/push-rules";
 
 /** Turns on alerts for this browser. A browser someone else had signed in on moves to this account. */
 export async function POST(request: Request) {
-  const user = await requireUser("student", "driver");
+  const user = await requireUser("student", "driver", "admin");
   if (user instanceof Response) return user;
   const parsed = parseSubscription(await readBody(request));
   if (!parsed.ok) return fail(400, parsed.error);

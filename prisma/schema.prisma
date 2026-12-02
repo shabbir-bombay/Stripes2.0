@@ -44,6 +44,9 @@ enum NotificationType {
   driver_arrived
   ride_canceled
   penalty_point
+  ride_requested
+  emergency
+  ride_returned
 }
 
 /// Email must end in @pacific.edu or @u.pacific.edu (CHECK in the migration).

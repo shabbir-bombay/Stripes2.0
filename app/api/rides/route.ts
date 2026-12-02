@@ -1,4 +1,6 @@
 import { fail, readBody, requireUser } from "@/lib/server/auth";
+import { alertDriversOfRequest } from "@/lib/server/alert-writes";
+import { requestNotice } from "@/lib/server/alerts";
 import { db } from "@/lib/server/db";
 import { ACTIVE } from "@/lib/server/ride-status";
 import { isUniqueViolation, isUuid, studentRide } from "@/lib/server/rides";
@@ -24,8 +26,15 @@ export async function POST(request: Request) {
   if (await db.ride.findFirst({ where: { studentId: user.id, status: { in: ACTIVE } } })) return fail(409, ALREADY_RIDING);
 
   try {
-    const { id } = await db.ride.create({
-      data: { studentId: user.id, pickupId, dropoffId, partySize: partySize as number },
+    // The ride and the alerts to drivers on shift commit together.
+    const { id } = await db.$transaction(async (tx) => {
+      const ride = await tx.ride.create({
+        data: { studentId: user.id, pickupId, dropoffId, partySize: partySize as number },
+        select: { id: true, pickup: { select: { name: true } }, dropoff: { select: { name: true } } },
+      });
+      const text = requestNotice(ride.pickup.name, ride.dropoff.name, partySize as number);
+      await alertDriversOfRequest(tx, { id: ride.id, text });
+      return ride;
     });
     return Response.json(await studentRide(id), { status: 201 });
   } catch (error) {

@@ -66,14 +66,18 @@ export function etaRange(meters: number): EtaRange {
   };
 }
 
+/** How far a cart drives between two points. The server passes the campus path distance (campus-eta.ts). */
+export type Measure = (from: { lat: number; lng: number }, to: { lat: number; lng: number }) => number;
+
 /** The time until pickup. Null unless a driver is still heading there and their position is fresh. */
 export function etaToPickup(
   status: RideStatus,
   driverPosition: Position | null,
   pickup: { lat: number; lng: number },
   now = new Date(),
+  measure: Measure = distanceMeters,
 ): EtaRange | null {
   if (status !== "assigned" && status !== "en_route") return null;
   if (!driverPosition || !isFresh(driverPosition, now)) return null;
-  return etaRange(distanceMeters(driverPosition, pickup));
+  return etaRange(measure(driverPosition, pickup));
 }

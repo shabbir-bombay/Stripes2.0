@@ -66,8 +66,8 @@ Change this file and `lib/types.ts` only when both sides agree.
 | POST | `/api/driver/rides/:id/arrived` | driver | — | `StaffRide` | 3 ✅ |
 | POST | `/api/driver/rides/:id/start` | driver | — | `StaffRide` | 3 ✅ |
 | POST | `/api/driver/rides/:id/complete` | driver | — | `StaffRide` | 3 ✅ |
-| POST | `/api/driver/rides/:id/no-show` | driver | — | `StaffRide` | 3 ✅ |
-| POST | `/api/driver/rides/:id/cancel` | driver | `CancelRideRequest`, reason required | `StaffRide` | 3 ✅ |
+| POST | `/api/driver/rides/:id/no-show` | driver | — | `StaffRide`. 409 until 3 minutes after arriving, with the time left | 3 ✅ |
+| POST | `/api/driver/rides/:id/release` | driver | — | `StaffRide`, back to `requested` for another driver. Drivers cannot cancel rides | 3 ✅ |
 | POST | `/api/driver/position` | driver | `PositionReport` | `204`. Every 5–10 s on shift. 400 if the fix is over 30 s old or over 10 s in the future; 409 when off shift | 4 ✅ |
 | POST | `/api/driver/rides/:id/penalty-point` | driver | `PenaltyPointRequest` | `PenaltyPoint`, pending until an admin decides. Rides this driver holds or drove. 409 if the ride already has a pending or approved point | 5 ✅ |
 
@@ -101,6 +101,15 @@ Change this file and `lib/types.ts` only when both sides agree.
 |---|---|---|---|---|---|
 | GET | `/api/notifications` | anyone | — | `Notification[]`, newest 50 | 5 ✅ |
 | POST | `/api/notifications/:id/read` | anyone | — | `204` | 5 ✅ |
+| POST | `/api/driver/emergency` | driver | — | `201 { sentTo: number }`. Sends one `emergency` notification to every admin who isn't suspended and every other driver on shift, naming the sender, their cart (if on shift) and the nearest active stop (or `location unknown` without a fresh position). 429 if this driver sent one in the last 60 seconds | 7 ✅ |
+
+New notification types and who gets them:
+
+| Type | Recipients |
+|---|---|
+| `ride_requested` | Every driver on shift (a driver with a cart) when a student requests a ride. Also when a ride goes back to `requested` (admin unassign, or the driver gives it back), except the driver who held it |
+| `emergency` | Every admin who isn't suspended and every other driver on shift, when a driver sends an emergency alert. Admins see only this type |
+| `ride_returned` | The student, when their driver gives the ride back |
 
 ## Ride status
 
@@ -113,18 +122,18 @@ Every status change goes through one server function, so these are the only move
 | `assigned`, `en_route` | `arrived` | driver |
 | `arrived` | `in_progress` | driver starts the ride |
 | `in_progress` | `completed` | driver |
-| `arrived` | `no_show` | driver |
-| `assigned`, `en_route`, `arrived` | `requested` | admin unassigns |
-| `requested`, `assigned`, `en_route`, `arrived` | `canceled` | student, driver or admin |
+| `arrived` | `no_show` | driver, at least 3 minutes after arriving (409 before that) |
+| `assigned`, `en_route`, `arrived` | `requested` | driver gives the ride back, or admin unassigns |
+| `requested`, `assigned`, `en_route`, `arrived` | `canceled` | student or admin |
 
 `completed`, `canceled` and `no_show` are final. Any other move returns 409.
 
 ## Push alerts
 
-Every notification is also sent as an alert to the phones and browsers where its owner turned alerts on, within about 2 seconds. Admins get no notifications, so they have no alerts.
+Every notification is also sent as an alert to the phones and browsers where its owner turned alerts on, within about 2 seconds. Admins get alerts for driver emergencies only, so admins may also subscribe.
 
 | Method | Path | Who | Body | Returns | Week |
 |---|---|---|---|---|---|
 | GET | `/api/push/key` | anyone | — | `PushKey`. `publicKey` is null when alerts aren't set up on this server (locally): hide the switch | 6 ✅ |
-| POST | `/api/push/subscriptions` | student, driver | `PushSubscriptionInput` | `204`. A browser another account used moves to this one | 6 ✅ |
+| POST | `/api/push/subscriptions` | student, driver, admin | `PushSubscriptionInput` | `204`. A browser another account used moves to this one | 6 ✅ |
 | DELETE | `/api/push/subscriptions` | anyone | `PushUnsubscribe` | `204`. Only your own. Call it before signing out | 6 ✅ |

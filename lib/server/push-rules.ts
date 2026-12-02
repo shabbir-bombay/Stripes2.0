@@ -31,7 +31,7 @@ export interface PushNotice {
  * so a newer one replaces the older on the lock screen instead of piling up.
  */
 export function pushPayload(notice: PushNotice): string {
-  return JSON.stringify({ title: "Stripes", body: notice.text, url: `/${notice.role}/notifications`, tag: notice.rideId ?? notice.id });
+  return JSON.stringify({ title: "Stripes", body: notice.text, url: notice.role === "admin" ? "/admin" : `/${notice.role}/notifications`, tag: notice.rideId ?? notice.id });
 }
 
 /** The push service says this subscription no longer exists, so stop sending to it. */
