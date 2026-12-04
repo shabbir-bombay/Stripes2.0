@@ -23,14 +23,27 @@ database. It runs in any modern browser on a phone or a computer.
 2. WHERE TO FIND IT
 ========================================================================
 
+Use it in a web browser (live on AWS, nothing to install):
+  https://d1vbdzvx7w5kbd.cloudfront.net
+
+  - Sign up with a @pacific.edu or @u.pacific.edu email address. A
+    6-digit code is emailed from no-reply@verificationemail.com (check
+    the junk folder); enter it to finish signing up.
+  - New accounts are student accounts. Driver and admin accounts are
+    made by the service's admin, so to see those screens without
+    asking us, run the app on your own computer (section 5), which
+    comes with sample accounts for every role.
+  - Rides can be requested only while the service is open (the admin
+    sets the hours).
+
 Source code (GitHub):
   https://github.com/shabbir-bombay/Stripes2.0
 
 Download everything as a ZIP (code and documents):
   https://github.com/shabbir-bombay/Stripes2.0/archive/refs/heads/main-app.zip
 
-There is no public web address for the app. To use it, run it on your
-own computer by following section 5. Setup takes about 10 minutes.
+To run it on your own computer instead, follow section 5. Setup takes
+about 10 minutes.
 
 ========================================================================
 3. PROJECT DOCUMENTS
