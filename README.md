@@ -18,7 +18,7 @@ npm run dev             # http://localhost:3000
 npm test
 ```
 
-The seed creates `admin@pacific.edu`, `driver1@pacific.edu`, `driver2@pacific.edu` and `student@u.pacific.edu`, all with the password `stripes-dev`, plus 2 carts and 20 campus stops.
+The seed creates `admin@pacific.edu`, `driver1@pacific.edu`, `driver2@pacific.edu` and `student@u.pacific.edu`, all with the password `stripes-dev`, plus 2 carts and 192 campus stops.
 
 ## Database
 
