@@ -39,6 +39,16 @@ To change the schema, edit `schema.prisma` and run `npm run db:migrate -- --name
 
 [`API.md`](API.md) and `lib/types.ts` are the contract between the two sides. Change them only when both people agree.
 
+## Project documents
+
+The course reports are in [`docs/reports/`](docs/reports/). Email addresses have been removed from them.
+
+- Requirements: `RAD - Stripe 2.0.docx`
+- System design: `Initial System Design Document.docx`
+- Testing: `Initial Test or Evaluation Plan Document.docx`
+- Poster: `Stripes-2.0-Poster.pptx`. Earlier deck for the first version: `STRIPE 3.pptx`
+- Course memos: Curiosity Memos 1–3, Connection Investigation, Connection Memos 4–6, Creating Value Memos 7–8 and the Creating Value Reflection
+
 ## Deploying to AWS
 
 The app needs two settings: `DATABASE_URL`, and `AUTH_SECRET`, a random string of at least 32 characters (`openssl rand -base64 32`) that signs the session cookie. Two features are optional and need more (see `.env.example`):
